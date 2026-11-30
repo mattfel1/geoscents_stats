@@ -10,7 +10,12 @@
 #scp $HOME/plots/*gif geoscents.net:~/plots/
 
 rsync -avzh $HOME/plots/flags/* root@geoscents.net:~/plots/flags/
-rsync -avzh $HOME/plots/*js root@geoscents.net:~/plots/
+# Plot data goes to the server gzipped (~10x smaller); geoscents serves the .js.gz with Content-Encoding: gzip.
+# Only recompress files that changed since their .gz was made.
+find $HOME/plots -maxdepth 1 -name '*.js' -print0 | while IFS= read -r -d '' f; do
+    [ "$f.gz" -nt "$f" ] || gzip -kf "$f"
+done
+rsync -avzh $HOME/plots/*.js.gz root@geoscents.net:~/plots/
 rsync -avzh $HOME/plots/*html root@geoscents.net:~/plots/
 rsync -avzh $HOME/plots/*css root@geoscents.net:~/plots/
 rsync -avzh $HOME/plots/*jpg root@geoscents.net:~/plots/
