@@ -1237,6 +1237,7 @@ def process_map(citysrc):
     global admin_to_country, admin_to_iso2, _anim_buffer
     admin_to_country = {}
     admin_to_iso2 = {}
+    admin_display = {}  # aggregate key -> plain admin name shown in the table
     _anim_buffer = {}
     # addJs uses the module-level 'citysrc' global — fix it for this worker
     globals()['citysrc'] = citysrc
@@ -1283,10 +1284,14 @@ def process_map(citysrc):
                 if ('country' not in data[entry]):
                     continue
                 country = data[entry]['country']
-                if trackAdmin(cleanName(citysrc), cleanName(country)) and hasattr(data[entry], 'admin'):
-                    aggregate_name = cleanNameUnderscore(data[entry]['admin'])
+                # Aggregate by state/province for big countries (hasattr() never matched a dict key, so this used to
+                # always fall back to the whole country). The key includes the country so e.g. the US state Georgia
+                # and the country Georgia stay separate; the table shows the plain admin name.
+                if trackAdmin(cleanName(citysrc), cleanName(country)) and data[entry].get('admin'):
+                    aggregate_name = cleanNameUnderscore(data[entry]['admin']) + '__in__' + cleanNameUnderscore(country)
                     admin_to_iso2[aggregate_name] = iso2
                     admin_to_country[aggregate_name] = country
+                    admin_display[aggregate_name] = data[entry]['admin']
                 else:
                     aggregate_name = cleanNameUnderscore(country)
                     admin_to_iso2[aggregate_name] = iso2
@@ -1428,9 +1433,11 @@ def process_map(citysrc):
                 try:
                     if (aggregate_name in admin_to_country):
                         country = admin_to_country[aggregate_name]
-                        admin = aggregate_name
+                        admin = admin_display[aggregate_name]
+                        display_name = admin
                     else:
                         country = aggregate_name
+                        display_name = aggregate_name
                     if (aggregate_name not in admin_to_iso2):
                         continue
                     iso2 = admin_to_iso2[aggregate_name].lower()
@@ -1445,7 +1452,7 @@ def process_map(citysrc):
                     x = np.linspace(0, max(inliers), 100)
                     fit = stats.norm.pdf(x, mean_dist, std_dist)
                     plt.plot(x, (max(bins[0]) / max(fit)) * fit)
-                    plt.title('Aggregate for ' + aggregate_name)
+                    plt.title('Aggregate for ' + display_name)
                     plt.xlim([0, max(inliers)])
                     plt.xlabel('Error in km (%d outliers omitted)' % len(outliers))
                     plt.ylabel('# of players')
@@ -1456,7 +1463,8 @@ def process_map(citysrc):
                     reghist = '<a href=\\"%s\\"><img src=\\"%s\\" class=\\"img-thumbnail\\" alt=\\"link\\" height=40px></a>' % (fname, fname)
                     anim_name = 'animation_' + cleanNameUnderscore(citysrc) + '_' + cleanNameUnderscore(aggregate_name)
                     anim = '<a href=\\"%s\\"><img src=\\"%s\\" class=\\"img-thumbnail\\" alt=\\"link\\" height=40px></a>' % (anim_name + '.html', cleanName(citysrc) + mapImgSuffix(citysrc) + '.png')
-                    link = "https://en.wikipedia.org/wiki/Special:Search?search=" + aggregate_name + "&go=Go&ns0=1"
+                    search = admin + ', ' + country if aggregate_name in admin_to_country else aggregate_name
+                    link = "https://en.wikipedia.org/wiki/Special:Search?search=" + search + "&go=Go&ns0=1"
                     flag = " " if (iso2.lower() == 'none') else '<img src=\\"flags/%s.png\\" style=\\"border:1px solid black;\\" class=\\"img-thumbnail\\" alt=\\"%s\\" height=20px>' % (iso2, iso2)
                     bigflag = " " if (iso2.lower() == 'none') else '<img src="flags/%s.png" style="border:1px solid black;display:block;margin:0 auto" class="img-thumbnail" height=40px>' % iso2.lower()
                     if (aggregate_name in admin_to_country):
@@ -1504,7 +1512,7 @@ def process_map(citysrc):
                             for c in all_countries:
                                 addFrame(anim_name, cleanName(c) + str(frame), c, country_numclicks[c], x_by_country[c], y_by_country[c], 'size: 5')
                             frame = frame + 1
-                        finishAnim(anim_name, citysrc, aggregate_name, all_countries, frame - 1, timestep)
+                        finishAnim(anim_name, citysrc, display_name, all_countries, frame - 1, timestep)
 
                 except Exception as e:
                     local_errors.append("problem with aggregate " + aggregate_name + " in " + citysrc)
